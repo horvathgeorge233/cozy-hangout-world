@@ -1,0 +1,15 @@
+# Render blueprint — used automatically if George deploys on Render (free tier).
+# Free web services spin down after ~15 min idle and have an EPHEMERAL
+# filesystem, so data/db.json resets when the service restarts. Fine for a
+# first test with Marcita; for a lasting world use a host with a persistent
+# volume (see README) or a paid disk later. No purchase is made by this file.
+services:
+  - type: web
+    name: cozy-hangout-world
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production

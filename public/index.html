@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cozy Hangout World</title>
+<style>
+  :root { --ink:#2b2b3a; --panel:#fff8ee; --accent:#e07840; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:#ffe9c9; color:var(--ink); }
+  header { background:var(--accent); color:#fff; padding:10px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; }
+  header h1 { font-size:20px; margin:0; }
+  #meBar { font-size:15px; }
+  main { max-width:980px; margin:0 auto; padding:14px; display:grid; grid-template-columns: 1fr 340px; gap:14px; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--panel); border-radius:14px; padding:14px; box-shadow:0 2px 8px rgba(0,0,0,.12); margin-bottom:14px; }
+  .card h2 { margin:0 0 10px; font-size:17px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:8px 14px; font-size:15px; cursor:pointer; }
+  button:disabled { background:#c9b8a6; cursor:default; }
+  button.ghost { background:#fff; color:var(--ink); border:2px solid #e8d5bd; }
+  .places { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
+  .place { background:#fff; border:2px solid #e8d5bd; border-radius:12px; padding:10px; text-align:left; color:var(--ink); }
+  .place.here { border-color:var(--accent); background:#ffe3d1; }
+  .place small { display:block; color:#7a6a58; }
+  .person { display:inline-flex; align-items:center; gap:6px; background:#fff; border-radius:999px; padding:4px 10px 4px 4px; margin:3px; border:2px solid #e8d5bd; font-size:14px; }
+  .avatar { width:28px; height:28px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:17px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:1px dashed #e8d5bd; }
+  .row:last-child { border-bottom:0; }
+  #chatLog { height:260px; overflow-y:auto; background:#fff; border-radius:10px; padding:10px; font-size:14px; }
+  #chatLog .sys { color:#a07850; font-style:italic; }
+  #chatLog div { margin-bottom:6px; word-wrap:break-word; }
+  #chatRow { display:flex; gap:8px; margin-top:8px; }
+  #chatText { flex:1; padding:9px; border-radius:10px; border:2px solid #e8d5bd; font-size:15px; }
+  input[type=text] { padding:9px; border-radius:10px; border:2px solid #e8d5bd; font-size:15px; width:100%; }
+  .looks { font-size:26px; }
+  .looks button { background:#fff; border:2px solid #e8d5bd; margin:3px; padding:4px 8px; }
+  .looks button.sel { border-color:var(--accent); background:#ffe3d1; }
+  #joinCard { max-width:520px; margin:30px auto; }
+  #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#2b2b3a; color:#fff; padding:10px 18px; border-radius:999px; display:none; max-width:90%; text-align:center; }
+  .hidden { display:none; }
+  .offline { opacity:.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏠 Cozy Hangout World <small style="font-size:12px">v1.5</small></h1>
+  <div id="meBar"></div>
+</header>
+
+<div id="joinCard" class="card hidden">
+  <h2>Create your player 🎉</h2>
+  <p>Every person who installs the game makes their <b>own</b> player. You start with <b>500 coins</b>.</p>
+  <label>Your player name<br><input type="text" id="joinName" maxlength="24" placeholder="e.g. George"></label>
+  <p>Pick your look:</p>
+  <div class="looks" id="joinLooks"></div>
+  <p>Your color: <input type="color" id="joinColor" value="#4a90d9"></p>
+  <button id="joinBtn">Join the town →</button>
+  <p id="joinErr" style="color:#b03030"></p>
+</div>
+
+<main id="gameMain" class="hidden">
+  <div>
+    <div class="card">
+      <h2>📍 Places — tap to go there</h2>
+      <div class="places" id="places"></div>
+      <h2 style="margin-top:14px">Who's here with you</h2>
+      <div id="hereNow"></div>
+    </div>
+    <div class="card">
+      <h2>💼 Jobs — earn coins</h2>
+      <div id="jobs"></div>
+    </div>
+    <div class="card">
+      <h2>🛍️ Cozy Shop</h2>
+      <div id="shop"></div>
+    </div>
+    <div class="card">
+      <h2>🏡 Cozy Lane — houses for sale</h2>
+      <div id="houses"></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <h2>📱 Town Phone — chat</h2>
+      <div id="chatLog"></div>
+      <div id="chatRow">
+        <input type="text" id="chatText" maxlength="300" placeholder="Say hi to the town…">
+        <button id="chatSend">Send</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>👥 Who's in town</h2>
+      <div id="townList"></div>
+    </div>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let token = localStorage.getItem('cozyToken') || '';
+let catalog = null, state = null, myLook = '😀';
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3200);
+}
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'X-Player-Token': token },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong'), { data });
+  return data;
+}
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+function avatar(p) { return `<span class="avatar" style="background:${p.color}">${p.look}</span>`; }
+
+function render() {
+  if (!state) return;
+  const me = state.me;
+  $('meBar').innerHTML = `${avatar(me)} <b>${esc(me.name)}</b> &nbsp;🪙 ${me.coins} coins`;
+  // Places
+  $('places').innerHTML = catalog.places.map(pl => {
+    const here = state.players.filter(p => p.online && p.place === pl.id).length;
+    return `<button class="place ${me.place === pl.id ? 'here' : ''}" data-place="${pl.id}">${pl.emoji} ${esc(pl.name)}<small>${esc(pl.city)}${here ? ` · ${here} here` : ''}</small></button>`;
+  }).join('');
+  document.querySelectorAll('[data-place]').forEach(b => b.onclick = async () => {
+    try { state = (await api('/api/move', { place: b.dataset.place })).state; render(); } catch (e) { toast(e.message); }
+  });
+  // Who's here
+  const here = state.players.filter(p => p.online && p.place === me.place);
+  $('hereNow').innerHTML = here.length
+    ? here.map(p => `<span class="person">${avatar(p)}${esc(p.name)}${p.id === me.id ? ' (you)' : ''}</span>`).join('')
+    : '<i>Just you here right now.</i>';
+  // Town list
+  $('townList').innerHTML = state.players.map(p => {
+    const pl = catalog.places.find(x => x.id === p.place);
+    return `<span class="person ${p.online ? '' : 'offline'}">${avatar(p)}${esc(p.name)}<small>&nbsp;· ${p.online ? 'at ' + esc(pl ? pl.name : '') : 'away'}</small></span>`;
+  }).join('') || '<i>Nobody yet.</i>';
+  // Jobs
+  const now = Date.now();
+  $('jobs').innerHTML = catalog.jobs.map(j => {
+    const ready = (state.myJobReadyAt[j.id] || 0) <= now;
+    return `<div class="row"><span>${j.emoji} ${esc(j.name)} — 🪙 ${j.pay}</span><button data-job="${j.id}" ${ready ? '' : 'disabled'}>${ready ? 'Work' : 'Resting…'}</button></div>`;
+  }).join('');
+  document.querySelectorAll('[data-job]').forEach(b => b.onclick = async () => {
+    try { const r = await api('/api/job', { job: b.dataset.job }); state = r.state; toast(`You earned ${r.earned} coins! 🪙`); render(); }
+    catch (e) { if (e.data && e.data.state) { state = e.data.state; render(); } toast(e.message); }
+  });
+  // Shop
+  $('shop').innerHTML = catalog.shop.map(s => {
+    const owned = state.myInventory.includes(s.id);
+    return `<div class="row"><span>${s.emoji} ${esc(s.name)} <small>(${esc(s.kind)})</small> — 🪙 ${s.price}</span>${owned ? '<b>Owned ✓</b>' : `<button data-buy="${s.id}">Buy</button>`}</div>`;
+  }).join('');
+  document.querySelectorAll('[data-buy]').forEach(b => b.onclick = async () => {
+    try { const r = await api('/api/buy', { item: b.dataset.buy }); state = r.state; toast('Bought it! 🎉'); render(); }
+    catch (e) { if (e.data && e.data.state) { state = e.data.state; render(); } toast(e.message); }
+  });
+  // Houses
+  $('houses').innerHTML = state.houses.map(h => {
+    return `<div class="row"><span>${h.emoji} ${esc(h.name)} — 🪙 ${h.price}</span>${h.owner ? `<b>Owner: ${esc(h.owner.name)}</b>` : `<button data-house="${h.id}">Buy house</button>`}</div>`;
+  }).join('');
+  document.querySelectorAll('[data-house]').forEach(b => b.onclick = async () => {
+    try { const r = await api('/api/buy-house', { house: b.dataset.house }); state = r.state; toast('Welcome home! 🏡'); render(); }
+    catch (e) { if (e.data && e.data.state) { state = e.data.state; render(); } toast(e.message); }
+  });
+  // Chat
+  const log = $('chatLog');
+  const wasBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+  log.innerHTML = state.chat.map(m => m.system
+    ? `<div class="sys">${esc(m.text)}</div>`
+    : `<div><b style="color:${m.color}">${m.look} ${esc(m.name)}:</b> ${esc(m.text)}</div>`).join('');
+  if (wasBottom) log.scrollTop = log.scrollHeight;
+}
+
+async function refresh() {
+  if (!token) return;
+  try { state = (await api('/api/state')).state; render(); } catch (e) { /* server waking up etc. */ }
+}
+
+async function boot() {
+  catalog = await (await fetch('/api/catalog')).json();
+  $('joinLooks').innerHTML = catalog.looks.map(l =>
+    `<button data-look="${l}" class="${l === myLook ? 'sel' : ''}">${l}</button>`).join('');
+  document.querySelectorAll('[data-look]').forEach(b => b.onclick = () => {
+    myLook = b.dataset.look;
+    document.querySelectorAll('[data-look]').forEach(x => x.classList.toggle('sel', x === b));
+  });
+  if (token) {
+    try {
+      const r = await api('/api/join', { token });
+      state = r.state;
+      $('gameMain').classList.remove('hidden');
+      render();
+      setInterval(refresh, 2500);
+      return;
+    } catch (e) { token = ''; localStorage.removeItem('cozyToken'); }
+  }
+  $('joinCard').classList.remove('hidden');
+}
+$('joinBtn').onclick = async () => {
+  $('joinErr').textContent = '';
+  try {
+    const r = await api('/api/join', { name: $('joinName').value, look: myLook, color: $('joinColor').value });
+    token = r.token; localStorage.setItem('cozyToken', token);
+    state = r.state;
+    $('joinCard').classList.add('hidden');
+    $('gameMain').classList.remove('hidden');
+    render();
+    setInterval(refresh, 2500);
+  } catch (e) { $('joinErr').textContent = e.message; }
+};
+$('chatSend').onclick = sendChat;
+$('chatText').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+async function sendChat() {
+  const text = $('chatText').value.trim();
+  if (!text) return;
+  try { state = (await api('/api/chat', { text })).state; $('chatText').value = ''; render(); }
+  catch (e) { toast(e.message); }
+}
+boot();
+</script>
+</body>
+</html>
